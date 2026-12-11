@@ -29,8 +29,23 @@ type Resumen = {
  * server. Prefiere `sifen_job.etapa` sobre `estado_sifen` porque la etapa dice
  * qué está haciendo el worker AHORA, no sólo lo último que persistió.
  */
+/** Factura de caja ya firmada cuyo envío a la SET quedó para el final del día. */
+function envioDiferido(job: SifenJobDTO | null | undefined, estadoSifen: string | null): boolean {
+  return (
+    !!job &&
+    job.estado === "pendiente" &&
+    String(estadoSifen ?? "") === "firmado" &&
+    !!job.proximo_reintento_at &&
+    Date.parse(job.proximo_reintento_at) > Date.now()
+  );
+}
+
+/** Estados con XML firmado: el KuDE ya se puede imprimir. */
+const ESTADOS_KUDE = ["firmado", "enviado", "en_proceso", "aprobado"];
+
 function etiquetaProgresoJob(job: SifenJobDTO | null, estadoSifen: string | null): string | null {
   if (job) {
+    if (envioDiferido(job, estadoSifen)) return "Firmada · se envía a la SET a la noche";
     if (job.estado === "pendiente") return "En cola…";
     if (job.estado === "procesando") {
       switch (job.etapa) {
@@ -641,7 +656,7 @@ export function FacturaElectronicaPanel({
     const deTerminal = st === "aprobado" || st === "cancelado" || st === "rechazado";
     const jobTerminal =
       jobSt === "aprobado" || jobSt === "rechazado" || jobSt === "error" || jobSt === null;
-    if (deTerminal) {
+    if (deTerminal || envioDiferido(resumen.sifen_job, st)) {
       pollingStartedAtRef.current = null;
       setPollingCortadoPorTimeout(false);
       return;
@@ -671,6 +686,23 @@ export function FacturaElectronicaPanel({
     }, 5_000);
     return () => clearTimeout(timer);
   }, [autoFlag, estado, resumen, refresh]);
+
+  // Al venir de la caja (?auto=1) el KuDE se abre para imprimir apenas la
+  // factura queda firmada; el envío a la SET va al final del día. Un solo
+  // intento por montaje: si el navegador bloquea el popup, queda el botón
+  // "Imprimir KuDE".
+  const kudeAutoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!autoFlag) return;
+    if (!ESTADOS_KUDE.includes(String(estado ?? ""))) return;
+    if (kudeAutoOpenedRef.current) return;
+    kudeAutoOpenedRef.current = true;
+    try {
+      window.open(`/api/facturas/${facturaId}/sifen/kude`, "_blank", "noopener");
+    } catch {
+      /* popup bloqueado — el botón "Imprimir KuDE" cubre este caso */
+    }
+  }, [autoFlag, estado, facturaId]);
 
   const puedeBorrador = Boolean(resumen?.sifen_config_activa) && !fe;
   const puedeGenerarXml =
@@ -709,7 +741,7 @@ export function FacturaElectronicaPanel({
   const jobActivo =
     resumen?.sifen_job != null &&
     (resumen.sifen_job.estado === "pendiente" || resumen.sifen_job.estado === "procesando");
-  const busy = action !== null || jobActivo;
+  const busy = action !== null || (jobActivo && !envioDiferido(resumen?.sifen_job, estado));
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-5 sm:p-6 w-full min-w-0">
@@ -741,7 +773,7 @@ export function FacturaElectronicaPanel({
                   {decodeXmlNumericEntities(flash.text)}
                 </div>
               )}
-              {pollingCortadoPorTimeout && jobActivo ? (
+              {pollingCortadoPorTimeout && jobActivo && !envioDiferido(resumen.sifen_job, estado) ? (
                 <div className="rounded-lg text-sm px-3 py-2 bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
                   <p className="font-semibold">El sistema sigue procesando en background.</p>
                   <p className="text-xs">
@@ -903,7 +935,7 @@ export function FacturaElectronicaPanel({
                 ) : null}
               </p>
             )}
-            {fe && estado === "aprobado" && (
+            {fe && ESTADOS_KUDE.includes(String(estado ?? "")) && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {/* KuDE: PDF oficial SIFEN. Abre en pestaña nueva (y la pestaña dispara el dialogo de impresion del navegador). */}
                 <a
