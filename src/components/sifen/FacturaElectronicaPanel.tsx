@@ -41,7 +41,7 @@ function envioDiferido(job: SifenJobDTO | null | undefined, estadoSifen: string 
 }
 
 /** Estados con XML firmado: el KuDE ya se puede imprimir. */
-const ESTADOS_KUDE = ["firmado", "enviado", "en_proceso", "aprobado"];
+const ESTADOS_KUDE = ["firmado", "error_envio", "enviado", "en_proceso", "aprobado"];
 
 function etiquetaProgresoJob(job: SifenJobDTO | null, estadoSifen: string | null): string | null {
   if (job) {
@@ -827,7 +827,7 @@ export function FacturaElectronicaPanel({
                     {action === "consulta-lote" ? "Consultando…" : "Consultar lote"}
                   </button>
                 ) : null}
-                {["firmado", "enviado", "en_proceso"].includes(stStr) ? (
+                {["firmado", "error_envio", "enviado", "en_proceso"].includes(stStr) ? (
                   <a
                     href={`/api/facturas/${facturaId}/sifen/kude`}
                     target="_blank"
