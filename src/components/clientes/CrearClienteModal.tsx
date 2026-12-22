@@ -75,6 +75,10 @@ export default function CrearClienteModal({
       setErr("Ingresá la cédula: se necesita para la factura electrónica.");
       return;
     }
+    if (rucFacturacion.trim() && !/^\d+-\d$/.test(rucFacturacion.trim())) {
+      setErr("El RUC de facturación debe llevar el dígito verificador (ej. 5630617-2). Si es una cédula, cargala en CI / Documento.");
+      return;
+    }
     // Aviso de duplicado: mismo RUC / cédula (sin puntos, espacios ni dígito verificador).
     const norm = (v: string | null | undefined) => (v ?? "").split("-")[0].replace(/\D/g, "");
     const n = norm(docIngresado);
@@ -93,7 +97,9 @@ export default function CrearClienteModal({
         nombre_contacto: contacto.trim().toUpperCase(),
         nombre_facturacion: nombreFacturacion.trim().toUpperCase() || undefined,
         // El RUC fiscal manda: es el que valida SIFEN contra el receptor.
-        ruc: rucFacturacion.trim() || (tipo === "empresa" ? ruc.trim() : documento.trim()) || undefined,
+        // Persona: la cédula va solo en "documento" (sin DV, la SET la toma como CI).
+        // En "ruc" solo se guarda un RUC con dígito verificador (empresa o RUC de facturación).
+        ruc: rucFacturacion.trim() || (tipo === "empresa" ? ruc.trim() : "") || undefined,
         documento: tipo === "persona" ? (documento.trim() || undefined) : undefined,
         telefono: telefono.trim() || undefined,
         email: email.trim() || undefined,
