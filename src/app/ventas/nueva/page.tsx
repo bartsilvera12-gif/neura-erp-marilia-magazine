@@ -510,7 +510,7 @@ export default function NuevaVentaPage() {
         const lite: ClienteLite[] = (j.data as Record<string, unknown>[]).map((r) => ({
           id: String(r.id),
           label: s(r.empresa) || s(r.nombre_contacto) || s(r.nombre) || "Cliente",
-          ruc: s(r.ruc) || null,
+          ruc: s(r.ruc) || s(r.documento) || null,
           usa_nota_remision: r.usa_nota_remision === true,
         }));
         setClientes(lite);
@@ -1146,6 +1146,16 @@ export default function NuevaVentaPage() {
                   placeholder="Buscar por nombre o RUC…"
                   className={`${inputClass} ${clienteSel ? "font-medium" : ""}`}
                 />
+                {!clienteSel && (
+                  <button
+                    type="button"
+                    onClick={() => { setClienteOpen(false); setShowCrearCliente(true); }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#4FAEB2] px-3 text-xs font-bold text-white hover:bg-[#3F8E91]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Crear cliente
+                  </button>
+                )}
                 {clienteSel && (
                   <button
                     type="button"
@@ -1283,24 +1293,6 @@ export default function NuevaVentaPage() {
 
           {/* Sin cliente seleccionado: crear uno nuevo (queda en el módulo
               Clientes y seleccionado en esta venta). */}
-          {!clienteSel && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Cliente</p>
-                <p className="mt-0.5 text-[11px] text-gray-400">
-                  Sin cliente seleccionado. Si es nuevo, creá su ficha (queda en el listado de Clientes).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCrearCliente(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#4FAEB2] px-4 py-2 text-sm font-bold text-white shadow-sm shadow-[#4FAEB2]/30 transition-colors hover:bg-[#3F8E91]"
-              >
-                <Plus className="h-4 w-4" />
-                Crear cliente
-              </button>
-            </div>
-          )}
         </div>
 
         {/* ── SECCIÓN 3: Carrito + totales + confirmar ─────────────────────── */}
@@ -1847,6 +1839,9 @@ export default function NuevaVentaPage() {
         <CrearClienteModal
           onClose={() => setShowCrearCliente(false)}
           onCreated={handleClienteCreado}
+          initialNombre={/\d/.test(clienteQuery) ? "" : clienteQuery.trim()}
+          initialRuc={/^[\d.\-\s]+$/.test(clienteQuery.trim()) ? clienteQuery.trim() : ""}
+          existentes={clientes}
         />
       )}
 

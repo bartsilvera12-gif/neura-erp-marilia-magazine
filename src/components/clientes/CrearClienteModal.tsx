@@ -30,21 +30,27 @@ export default function CrearClienteModal({
   onCreated,
   initialNombre = "",
   initialRuc = "",
+  existentes = [],
 }: {
   onClose: () => void;
   onCreated: (c: ClienteCreado) => void;
   initialNombre?: string;
+  /** RUC o cédula buscado en la venta (si es numérico). */
   initialRuc?: string;
+  /** Clientes ya cargados: sirven para avisar si el RUC / cédula ya existe. */
+  existentes?: ClienteCreado[];
 }) {
-  const [tipo, setTipo] = useState<TipoCli>("empresa");
+  const [tipo, setTipo] = useState<TipoCli>("persona");
   const [empresa, setEmpresa] = useState(initialNombre);
   const [contacto, setContacto] = useState(initialNombre);
   const [ruc, setRuc] = useState(initialRuc);
+  const [duplicado, setDuplicado] = useState<ClienteCreado | null>(null);
+  const [masDatos, setMasDatos] = useState(false);
   // Datos que salen impresos en el documento tributario (SIFEN). Se guardan
   // aparte del nombre comercial porque suelen diferir.
   const [nombreFacturacion, setNombreFacturacion] = useState("");
-  const [rucFacturacion, setRucFacturacion] = useState(initialRuc);
-  const [documento, setDocumento] = useState("");
+  const [rucFacturacion, setRucFacturacion] = useState("");
+  const [documento, setDocumento] = useState(initialRuc);
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
   const [direccion, setDireccion] = useState("");
@@ -64,6 +70,21 @@ export default function CrearClienteModal({
       setErr("La razón social es obligatoria para empresas.");
       return;
     }
+    const docIngresado = rucFacturacion.trim() || (tipo === "empresa" ? ruc.trim() : documento.trim());
+    if (tipo === "persona" && !docIngresado) {
+      setErr("Ingresá la cédula: se necesita para la factura electrónica.");
+      return;
+    }
+    // Aviso de duplicado: mismo RUC / cédula (sin puntos, espacios ni dígito verificador).
+    const norm = (v: string | null | undefined) => (v ?? "").split("-")[0].replace(/\D/g, "");
+    const n = norm(docIngresado);
+    if (n) {
+      const dup = existentes.find((x) => norm(x.ruc) === n);
+      if (dup) {
+        setDuplicado(dup);
+        return;
+      }
+    }
     setBusy(true);
     try {
       const res = await apiCreateCliente({
@@ -72,7 +93,7 @@ export default function CrearClienteModal({
         nombre_contacto: contacto.trim().toUpperCase(),
         nombre_facturacion: nombreFacturacion.trim().toUpperCase() || undefined,
         // El RUC fiscal manda: es el que valida SIFEN contra el receptor.
-        ruc: rucFacturacion.trim() || (tipo === "empresa" ? ruc.trim() : "") || undefined,
+        ruc: rucFacturacion.trim() || (tipo === "empresa" ? ruc.trim() : documento.trim()) || undefined,
         documento: tipo === "persona" ? (documento.trim() || undefined) : undefined,
         telefono: telefono.trim() || undefined,
         email: email.trim() || undefined,
@@ -112,7 +133,7 @@ export default function CrearClienteModal({
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-[#4FAEB2]/5 to-transparent px-5 py-4">
           <div>
             <h3 className="text-base font-bold text-slate-800">Crear cliente</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Se crea en el módulo Clientes y queda seleccionado en la venta.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Nombre, cédula o RUC y teléfono. Queda en Clientes y seleccionado en la venta.</p>
           </div>
           <button onClick={onClose} disabled={busy} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50" aria-label="Cerrar">
             <X className="h-4 w-4" />
@@ -147,17 +168,18 @@ export default function CrearClienteModal({
               <input className={`${inputClass} uppercase`} value={contacto} onChange={(e) => setContacto(e.target.value)} placeholder="Nombre" autoFocus={tipo === "persona"} />
             </div>
             <div>
-              <label className={labelClass}>{tipo === "empresa" ? "RUC" : "CI / Documento"}</label>
+              <label className={labelClass}>{tipo === "empresa" ? "RUC" : "CI / Documento"}{tipo === "persona" && <span className="text-red-500"> *</span>}</label>
               {tipo === "empresa" ? (
-                <input className={inputClass} value={ruc} onChange={(e) => setRuc(e.target.value)} placeholder="80000000-1" />
+                <input className={inputClass} value={ruc} onChange={(e) => { setRuc(e.target.value); setDuplicado(null); }} placeholder="80000000-1" />
               ) : (
-                <input className={inputClass} value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="Documento" />
+                <input className={inputClass} inputMode="numeric" value={documento} onChange={(e) => { setDocumento(e.target.value); setDuplicado(null); }} placeholder="Cédula" />
               )}
             </div>
             <div>
               <label className={labelClass}>Teléfono</label>
               <input className={inputClass} value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="09xx xxx xxx" />
             </div>
+            {masDatos && (<>
             <div>
               <label className={labelClass}>Email</label>
               <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@correo.com" />
@@ -174,8 +196,14 @@ export default function CrearClienteModal({
               <label className={labelClass}>País</label>
               <input className={`${inputClass} uppercase`} value={pais} onChange={(e) => setPais(e.target.value)} placeholder="País" />
             </div>
+            </>)}
           </div>
 
+          <button type="button" onClick={() => setMasDatos((v) => !v)} className="text-xs font-semibold text-[#3F8E91] hover:underline">
+            {masDatos ? "Ocultar datos opcionales" : "Más datos (opcionales)"}
+          </button>
+
+          {masDatos && (<>
           {/* Datos fiscales: lo que sale impreso en la factura electrónica. */}
           <div className="rounded-xl border-2 border-slate-200 bg-slate-50/60 p-4">
             <p className={labelClass}>Datos para factura</p>
@@ -209,6 +237,16 @@ export default function CrearClienteModal({
             <input type="checkbox" checked={usaNotaRemision} onChange={(e) => setUsaNotaRemision(e.target.checked)} />
             Este cliente usa nota de remisión
           </label>
+          </>)}
+
+          {duplicado && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <p>Ya existe un cliente con ese RUC / cédula: <b>{duplicado.label}</b>{duplicado.ruc ? ` (${duplicado.ruc})` : ""}.</p>
+              <button type="button" onClick={() => onCreated(duplicado)} className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 font-bold text-white hover:bg-amber-700">
+                Elegir ese cliente
+              </button>
+            </div>
+          )}
 
           {err && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
         </div>
